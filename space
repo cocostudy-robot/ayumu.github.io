@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>f12343213456543111111223344321</title>
+    <meta charset="UTF-8">
+    <style>
+        #space {
+            width:800px; height: 800px;
+            touch-action: none;
+            background-color: black;
+        }
+        #START {
+            position: absolute;
+            left: 200px;
+            top: 200px;
+            cursor: pointer;
+        }
+    </style>
+    <script>
+        "use strict"
+        var stars = [], keymap = {};
+        var ctx, ship, score = 0, speed = 25, timer = NaN;
+
+        function Ship(x,y) {
+            this.x = x;
+            this.y = y;
+            this.move = function (){
+                // キーボードの押しっぱなし判定（矢印キーとWASDキーに対応）
+                if (keymap["ArrowLeft"] || keymap["KeyA"]){ 
+                    this.x -= 15; // スムーズに動くよう速度を調整
+                }
+                if (keymap["ArrowRight"] || keymap["KeyD"]) {
+                    this.x += 15;
+                }
+                if (keymap["ArrowUp"] || keymap["KeyW"]) {
+                    this.y -= 15;
+                }
+                if (keymap["ArrowDown"] || keymap["KeyS"]) {
+                    this.y += 15;
+                }
+                // 画面外に出ていかないように制限
+                this.x = Math.max(-400, Math.min(400, this.x));
+                this.y = Math.max(-400, Math.min(400, this.y));
+            }
+        }
+
+        function random(v) {
+            return Math.floor(Math.random() * v);
+        }
+
+        function init() {
+            for (var i = 0 ; i < 200 ; i++) {
+                stars.push({
+                    x: random(800 * 4) - 1600,
+                    y: random(800 * 4) - 1600,
+                    z: random(4095),
+                    r: random(360),
+                    w: random(10) - 5
+                });
+            }
+
+            ship = new Ship(0, 0); // 中心スタートに調整
+
+            // キーボード操作を確実に受け取るように修正
+            window.addEventListener("keydown", function(e) {
+                keymap[e.code] = true;
+                // 矢印キーでブラウザがスクロールするのを防ぐ
+                if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) > -1) {
+                    e.preventDefault();
+                }
+            });
+            window.addEventListener("keyup", function(e) {
+                keymap[e.code] = false;
+            });
+
+            var space = document.getElementById("space");
+            ctx = space.getContext("2d");
+            ctx.font = "20pt Arial";
+            repaint();
+        }
+
+        function go() {
+            var space = document.getElementById("space");
+            space.onmousedown = mymousedown;
+            space.onmouseup = mymouseup;
+            space.oncontextmenu = function (e) { e.preventDefault(); }
+            
+            space.addEventListener('touchstart', mymousedown);
+            space.addEventListener('touchend', mymouseup);
+
+            document.body.addEventListener('touchmove', function (event) {
+                event.preventDefault();
+            },{ passive: false });
+            
+            document.getElementById("START").style.display = "none";
+            document.getElementById("bgm").play();
+            timer = setInterval(tick, 50);
+        }
+
+        // マウス・タップ操作の判定を修正
+        function mymousedown(e) {
+            var rect = e.target.getBoundingClientRect();
+            var clickX = (e.clientX || e.touches[0].clientX) - rect.left;
+            var clickY = (e.clientY || e.touches[0].clientY) - rect.top;
+            
+            // 中心(400, 400)からの位置を計算
+            var mouseX = clickX - 400;
+            var mouseY = clickY - 400;
+
+            // 押した方向キーのフラグをONにする
+            if (Math.abs(mouseX) > Math.abs(mouseY)) {    
+                keymap[mouseX > 0 ? "ArrowRight" : "ArrowLeft"] = true;
+            } else {
+                keymap[mouseY > 0 ? "ArrowDown" : "ArrowUp"] = true;
+            }
+        }
+
+        function mymouseup(e){
+            // 離したら全解除
+            keymap = {};
+        }
+
+        function tick() {    
+            for (var i = 0 ; i < 200 ; i++) {
+                var star = stars[i];
+                star.z -= speed;
+                star.r += star.w;
+                if(star.z < 64) {
+                   // 自機（ship）との当たり判定を調整
+                   if (Math.abs(star.x - ship.x) < 80 &&
+                       Math.abs(star.y - ship.y) < 80) {
+                        clearInterval(timer);
+                        timer = NaN;
+                        document.getElementById("bgm").pause();
+                        break;
+                    }
+                    star.x = random(800 * 4) - 1600;
+                    star.y = random(800 * 4) - 1600;
+                    star.z = 4095;
+                }
+            }
+            if (score++ % 10 == 0) {
+                speed ++;
+            }
+            ship.move();
+            repaint();
+        }
+
+        function repaint() {
+            ctx.fillStyle = "black";
+            ctx.fillRect(0,0, 800, 800);
+            
+            // 隕石の描画順をソート
+            var sortedStars = [...stars].sort((a, b) => b.z - a.z);
+            
+            for (var i = 0 ; i < 200 ; i++) {    
+                var star = sortedStars[i];
+                
+                // 自機の移動(ship.x, ship.y)に合わせて隕石の見える位置が変わるように修正
+                var x = ((star.x - ship.x) << 9) / star.z + 400;
+                var y = ((star.y - ship.y) << 9) / star.z + 400;
+                var size = (50 << 9) / star.z;
+                
+                if(star.z <= 0) continue;
+
+                ctx.save();
+                ctx.translate(x,y);
+                ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (star.z / 4096)));
+                ctx.rotate(star.r * Math.PI / 180);
+                
+                // 画像がない場合の代替えとして円を描画（画像があれば画像が優先）
+                var img = document.getElementById("rocking");
+                if (img && img.complete && img.naturalWidth !== 0) {
+                    ctx.drawImage(img, -size / 2, -size / 2, size, size);
+                } else {
+                    ctx.fillStyle = "#888";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, size/2, 0, Math.PI*2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // スコープ枠の描画（画像がなければ緑の照準線を描画）
+            var scopeImg = document.getElementById("scope");
+            if (scopeImg && scopeImg.complete && scopeImg.naturalWidth !== 0) {
+                ctx.drawImage(scopeImg, 0, 0, 800, 800);
+            } else {
+                ctx.strokeStyle = "rgba(0, 255, 0, 0.3)";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(50, 50, 700, 700);
+            }
+
+            // スコア表示
+            ctx.fillStyle = "green";
+            ctx.fillText(('0000000'+score).slice(-7),650,60);
+            
+            if (isNaN(timer)) {  
+                ctx.fillStyle = "red";
+                ctx.font = "bold 40pt Arial";
+                ctx.fillText("GAME OVER", 240, 400);
+            }
+        }
+    </script>
+</head>
+<body onload="init()">
+<audio src="Escape.mp3" id="bgm" loop="loop"></audio>
+<canvas id="space" width="800" height="800"></canvas>
+<img id="START" src="start.png" onclick="go()"><br/>
+<img id="rocking" src="rock.png" style="display: none;">
+<img id="scope" src="scope.png" style="display: none;">
+</body>
+</html>
